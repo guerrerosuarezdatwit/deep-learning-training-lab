@@ -1,10 +1,36 @@
 # Deep Learning Training & Evaluation Lab
 
-A PyTorch research and engineering project for image classification, optimization geometry, model interpretability, and GPU performance. A compact convolutional neural network is trained from scratch on CIFAR-10, without pretrained weights or transfer learning.
+**[Open the interactive 3D lab →](https://guerrerosuarezdatwit.github.io/deep-learning-training-lab/)**
 
-The project combines reusable training and evaluation modules, controlled experiments, interactive scientific visualizations, and a local Streamlit research dashboard.
+![Every feature map of the network lighting up for one image](docs/img/network.gif)
 
-## Results at a glance
+Two convolutional networks trained from scratch on CIFAR-10 (no pretrained weights), and a browser lab that lets you look inside them: every feature map of every layer lights up as the network runs on an image you pick, upload or draw. The networks run client-side with a small inference engine written for this project, verified against PyTorch.
+
+| | Baseline CNN | Residual CNN |
+|---|---:|---:|
+| Test accuracy (10,000 held-out images) | 80.45% | **92.56%** |
+| Parameters | 113,738 | 1,646,122 |
+| Calibration error (ECE) | 0.036 | 0.088 |
+| Recipe | Adam, constant LR, 30 epochs | SGD Nesterov, OneCycle, label smoothing, 30 epochs |
+| Training time (RTX 4060 Laptop) | 8.9 min | 36 min |
+
+The residual network makes 62% fewer test mistakes (744 vs. 1,955). Its higher calibration error is expected: label smoothing makes a network under-confident, which the lab's reliability diagram shows.
+
+## What you can do in the lab
+
+| View | What it shows |
+|---|---|
+| **Network** | Each layer as a stack of translucent slices, one per channel, showing its real activation map. Click a layer to fan its channels out, hover a slice to inspect it. Class activation maps show which pixels pushed the decision; click any class to see the evidence for it. Pick from 1,500 test images, upload a photo or paint one. |
+| **Neurons** | The classic node-and-edge diagram, drawn from the real network: each node is one channel with its live feature map inside, edges show how strongly each filter carries this image's signal forward, and the last layer shows exact contributions for and against every class. Click a class to trace the channels behind it. |
+| **Loss landscape** | Validation loss on the plane spanned by the two principal directions of the actual training trajectory (Li et al., 2018), with the optimizer's path from random weights to the selected checkpoint. Play it back epoch by epoch. |
+| **Feature space** | 3D t-SNE of how each network represents 1,500 test images, morphing from initialization to the end of training. |
+| **Results** | Learning curves, per-class accuracy, an interactive confusion matrix that shows the mixed-up images, and a reliability diagram. |
+
+![Neurons view: every channel with its live feature map, tracing the evidence for a class](docs/img/neurons.png)
+
+![Loss landscape with the training trajectory](docs/img/landscape.png)
+
+## Baseline results in detail
 
 | Metric | Observed result |
 |---|---:|
@@ -16,7 +42,6 @@ The project combines reusable training and evaluation modules, controlled experi
 | PCA trajectory explained variance (2 components) | 84.03% |
 | Peak measured inference throughput | 297,518 images/s |
 | AMP FP16 prediction agreement with FP32 | 99.96% |
-| Core unit tests | 10/10 passed |
 
 Performance measurements are specific to the experimental environment and exclude preprocessing and host-to-device transfer for the inference microbenchmark. See the [research report](docs/research_report.md) for methodology and limitations.
 
@@ -25,25 +50,26 @@ Performance measurements are specific to the experimental environment and exclud
 - Stratified training/validation split, training-only normalization, data augmentation and YAML-based experiment configuration.
 - Reusable training and evaluation engines, epoch checkpoints, learning curves, confusion matrices and error analysis.
 - Interactive 3D loss surfaces with filter-wise normalization, contours, comparative sensitivity analysis, PCA optimization trajectories and finite-difference curvature estimates.
-- CNN architecture inspection, forward hooks, 672 spatial feature maps, 10,336 individual 3 × 3 kernel slices, Grad-CAM and 3D feature embeddings.
+- CNN architecture inspection, forward hooks, feature maps, kernel slices, Grad-CAM and 3D feature embeddings.
 - CPU/CUDA benchmarks, automatic mixed precision, numerical agreement analysis, PyTorch profiling and training pipeline comparisons.
-- Local inference application and integrated research dashboard for browsing generated artifacts.
+- A browser lab (`web/`) and a local Streamlit research dashboard.
 
-## Model architecture
+## Model architectures
 
 ```text
-RGB input          3 × 32 × 32
-Conv2d + ReLU      32 × 32 × 32
-MaxPool2d          32 × 16 × 16
-Conv2d + ReLU      64 × 16 × 16
-MaxPool2d          64 × 8 × 8
-Conv2d + ReLU      128 × 8 × 8
-MaxPool2d          128 × 4 × 4
-Flatten            2,048
-Linear             10 logits
+Baseline CNN                          Residual CNN (ResNet-9, half width)
+RGB input          3 × 32 × 32        RGB input            3 × 32 × 32
+Conv2d + ReLU      32 × 32 × 32       prep    Conv-BN-ReLU 32 × 32 × 32
+MaxPool2d          32 × 16 × 16       layer1  Conv-BN-ReLU + MaxPool  64 × 16 × 16
+Conv2d + ReLU      64 × 16 × 16       res1    2 × Conv-BN-ReLU + skip 64 × 16 × 16
+MaxPool2d          64 × 8 × 8         layer2  Conv-BN-ReLU + MaxPool  128 × 8 × 8
+Conv2d + ReLU      128 × 8 × 8        layer3  Conv-BN-ReLU + MaxPool  256 × 4 × 4
+MaxPool2d          128 × 4 × 4        res3    2 × Conv-BN-ReLU + skip 256 × 4 × 4
+Flatten            2,048              Global max pool      256
+Linear             10 logits          Linear               10 logits (× 0.125)
 ```
 
-Each convolution uses a 3 × 3 kernel with padding of one; pooling halves spatial resolution. The model produces logits for cross-entropy training. Softmax is used for probability-like scores during inference.
+All convolutions use 3 × 3 kernels with padding of one. Softmax is used for probability-like scores during inference.
 
 ## Repository layout
 
@@ -51,11 +77,12 @@ Each convolution uses a 3 × 3 kernel with padding of one; pooling halves spatia
 apps/             Streamlit inference studio and research dashboard
 configs/          YAML training configurations
 src/data/         Dataset splitting and preprocessing
-src/models/       CNN architecture
+src/models/       BaselineCNN, ResidualCNN and the model registry
 src/engine/       Training, evaluation, landscape and inference modules
-scripts/          Reproducible experiment entry points
-tests/            Core unit tests
-docs/             Research report and documentation
+scripts/          Reproducible experiment entry points (export_web.py builds the web lab)
+web/              Interactive 3D lab (static site, deployed to GitHub Pages)
+tests/            Unit tests, including PyTorch vs. web-engine equivalence
+docs/             Research report and images
 outputs/          Generated comparisons and figures (local)
 experiments/      Generated runs, checkpoints and analysis artifacts (local)
 data/             CIFAR-10 dataset (local)
@@ -129,6 +156,26 @@ Use the test set only after selecting and freezing a model on validation data:
 ```powershell
 python -m scripts.final_evaluation --run-dir $run
 ```
+
+## Train the residual network
+
+```powershell
+python -m scripts.train --config configs/resnet_onecycle.yaml
+```
+
+`ResidualCNN` is a half-width ResNet-9 (the architecture family behind the DAWNBench CIFAR-10 speed records): batch normalization, two residual blocks, global max pooling, SGD with Nesterov momentum, a OneCycle learning-rate schedule, label smoothing, weight decay and mixed precision. It has 1.65M parameters and trains in a few minutes on an RTX 4060. `--allow-cpu` trains without CUDA (slowly) and `--epochs N` overrides the config.
+
+## Build the 3D web lab
+
+```powershell
+$base   = 'experiments/adam_extended_YYYYMMDD_HHMMSS_ffffff'
+$resnet = 'experiments/resnet_onecycle_YYYYMMDD_HHMMSS_ffffff'
+python -m scripts.export_web --run-dir $base --id baseline --run-dir $resnet --id resnet
+node web/tools/check_engine.mjs web/data
+cd web; python -m http.server 8000   # open http://localhost:8000
+```
+
+`scripts/export_web.py` folds BatchNorm into the convolutions and writes each network as a small op list with float16 weights, plus everything the views need: test-set evaluation, a loss surface on the PCA plane of the real training trajectory, and 3D t-SNE embeddings at several epochs. The browser runs the networks with a dependency-free engine (`web/js/engine.js`); `check_engine.mjs` and `tests/test_web_export.py` verify it reproduces PyTorch's logits. Pushing `web/` to `main` deploys it to GitHub Pages through `.github/workflows/pages.yml`.
 
 ## Launch the research dashboard
 

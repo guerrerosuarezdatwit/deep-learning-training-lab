@@ -2,7 +2,8 @@ import argparse
 
 from src.engine.experiment import (
     load_config,
-    build_optimizer
+    build_optimizer,
+    build_scheduler
 )
 
 from pathlib import Path
@@ -18,7 +19,7 @@ from torch import nn
 import matplotlib.pyplot as plt
 
 from src.data.cifar10 import build_dataloaders
-from src.models.cnn import BaselineCNN
+from src.models import build_model
 from src.engine.trainer import train_one_epoch, evaluate
 
 
@@ -91,7 +92,7 @@ def plot_history(history, run_dir):
     axes[1].legend()
     axes[1].grid(alpha=0.2)
 
-    fig.suptitle("Baseline CNN — CIFAR-10")
+    fig.suptitle(f"{run_dir.name.split('_')[0]} — CIFAR-10")
     fig.tight_layout()
 
     fig.savefig(
@@ -121,9 +122,25 @@ def main():
         help="Validate configuration without training."
     )
 
+    parser.add_argument(
+        "--allow-cpu",
+        action="store_true",
+        help="Train on CPU when CUDA is unavailable (slow)."
+    )
+
+    parser.add_argument(
+        "--epochs",
+        type=int,
+        default=None,
+        help="Override the number of epochs in the config."
+    )
+
     args = parser.parse_args()
 
     CONFIG = load_config(args.config)
+
+    if args.epochs is not None:
+        CONFIG["epochs"] = args.epochs
 
     if args.check_config:
         print(json.dumps(CONFIG, indent=4))
@@ -132,10 +149,19 @@ def main():
 
     set_seed(CONFIG["seed"])
 
-    if not torch.cuda.is_available():
-        raise RuntimeError("CUDA is not available.")
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+        torch.backends.cudnn.benchmark = True
+    elif args.allow_cpu:
+        device = torch.device("cpu")
+    else:
+        raise RuntimeError(
+            "CUDA is not available (use --allow-cpu to force CPU)."
+        )
 
-    device = torch.device("cuda")
+    def sync():
+        if device.type == "cuda":
+            torch.cuda.synchronize()
 
     # Create a unique experiment directory
     timestamp = datetime.now().strftime(
@@ -160,17 +186,38 @@ def main():
     )
 
     # Initialize model, loss function and optimizer
-    model = BaselineCNN().to(device)
+    model = build_model(CONFIG["model"]).to(device)
 
-    criterion = nn.CrossEntropyLoss()
+    if device.type == "cuda":
+        model = model.to(memory_format=torch.channels_last)
+
+    criterion = nn.CrossEntropyLoss(
+        label_smoothing=CONFIG.get("label_smoothing", 0.0)
+    )
+
+    # Validation loss is always plain cross-entropy so runs compare fairly.
+    eval_criterion = nn.CrossEntropyLoss()
 
     optimizer = build_optimizer(model, CONFIG)
+
+    scheduler = build_scheduler(
+        optimizer, CONFIG, steps_per_epoch=len(train_loader)
+    )
+
+    scaler = (
+        torch.amp.GradScaler("cuda")
+        if CONFIG.get("amp", False) and device.type == "cuda"
+        else None
+    )
 
     # Record experiment configuration
     config = {
         **CONFIG,
         "device": str(device),
-        "gpu": torch.cuda.get_device_name(0),
+        "gpu": (
+            torch.cuda.get_device_name(0)
+            if device.type == "cuda" else "cpu"
+        ),
         "pytorch_version": str(torch.__version__),
         "cuda_version": torch.version.cuda,
         "train_samples": len(train_loader.dataset),
@@ -196,7 +243,7 @@ def main():
 
     print("=" * 70)
     print("DEEP LEARNING TRAINING LAB")
-    print("Experiment 005 - Baseline CNN Training")
+    print(f"Model: {CONFIG['model']}")
     print("=" * 70)
 
     print(f"GPU: {config['gpu']}")
@@ -210,7 +257,7 @@ def main():
     # Main training loop
     for epoch in range(1, CONFIG["epochs"] + 1):
 
-        torch.cuda.synchronize()
+        sync()
         epoch_start = time.perf_counter()
 
         train_metrics = train_one_epoch(
@@ -218,22 +265,25 @@ def main():
             train_loader,
             criterion,
             optimizer,
-            device
+            device,
+            scheduler=scheduler,
+            scaler=scaler
         )
 
         val_metrics = evaluate(
             model,
             val_loader,
-            criterion,
+            eval_criterion,
             device
         )
 
-        torch.cuda.synchronize()
+        sync()
 
         elapsed = time.perf_counter() - epoch_start
 
         row = {
             "epoch": epoch,
+            "lr": optimizer.param_groups[0]["lr"],
             "train_loss": train_metrics["loss"],
             "train_accuracy": train_metrics["accuracy"],
             "val_loss": val_metrics["loss"],

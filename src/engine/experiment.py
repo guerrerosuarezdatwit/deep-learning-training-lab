@@ -57,7 +57,7 @@ def validate_config(config):
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", config["run_name"]):
         raise ValueError("Invalid run name.")
 
-    if config["model"] != "BaselineCNN":
+    if config["model"] not in ("BaselineCNN", "ResidualCNN"):
         raise ValueError("Unsupported model.")
 
     if config["dataset"] != "CIFAR-10":
@@ -103,6 +103,26 @@ def validate_config(config):
         ):
             raise ValueError("Invalid momentum.")
 
+    # Optional regularisation and schedule settings.
+    for field, low, high in [
+        ("weight_decay", 0.0, 1.0),
+        ("label_smoothing", 0.0, 0.5)
+    ]:
+
+        value = config.get(field, 0.0)
+
+        if type(value) not in (int, float) or not low <= value < high:
+            raise ValueError(f"Invalid {field}.")
+
+    if config.get("scheduler", "none") not in ("none", "onecycle"):
+        raise ValueError("Unsupported scheduler.")
+
+    if type(config.get("nesterov", False)) is not bool:
+        raise ValueError("nesterov must be boolean.")
+
+    if type(config.get("amp", False)) is not bool:
+        raise ValueError("amp must be boolean.")
+
 
 def build_optimizer(model, config):
     """Construct the optimizer specified in the configuration."""
@@ -114,7 +134,8 @@ def build_optimizer(model, config):
 
         return torch.optim.Adam(
             model.parameters(),
-            lr=learning_rate
+            lr=learning_rate,
+            weight_decay=config.get("weight_decay", 0.0)
         )
 
     if name == "SGD":
@@ -122,7 +143,27 @@ def build_optimizer(model, config):
         return torch.optim.SGD(
             model.parameters(),
             lr=learning_rate,
-            momentum=config.get("momentum", 0.0)
+            momentum=config.get("momentum", 0.0),
+            nesterov=config.get("nesterov", False),
+            weight_decay=config.get("weight_decay", 0.0)
         )
 
     raise ValueError(f"Unsupported optimizer: {name}")
+
+
+def build_scheduler(optimizer, config, steps_per_epoch):
+    """Construct a per-step learning-rate scheduler, if requested."""
+
+    if config.get("scheduler", "none") != "onecycle":
+        return None
+
+    return torch.optim.lr_scheduler.OneCycleLR(
+        optimizer,
+        max_lr=config["learning_rate"],
+        epochs=config["epochs"],
+        steps_per_epoch=steps_per_epoch,
+        pct_start=config.get("warmup_fraction", 0.25),
+        anneal_strategy="linear",
+        div_factor=20.0,
+        final_div_factor=200.0
+    )

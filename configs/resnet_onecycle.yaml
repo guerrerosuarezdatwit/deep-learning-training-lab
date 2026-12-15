@@ -1,0 +1,24 @@
+# ResNet-9 style network (half width) with a OneCycle schedule.
+# Expected: ~92-93% test accuracy in ~30 epochs (a few minutes on an RTX 4060).
+run_name: resnet_onecycle
+
+model: ResidualCNN
+dataset: CIFAR-10
+
+epochs: 30
+batch_size: 256
+learning_rate: 0.2        # peak LR of the OneCycle schedule
+
+optimizer: SGD
+momentum: 0.9
+nesterov: true
+weight_decay: 0.0005
+scheduler: onecycle
+warmup_fraction: 0.25
+label_smoothing: 0.1
+amp: true
+
+loss_function: CrossEntropyLoss
+augmentation: true
+seed: 42
+num_workers: 4

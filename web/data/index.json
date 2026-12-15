@@ -1,0 +1,42 @@
+{
+  "classes": [
+    "airplane",
+    "automobile",
+    "bird",
+    "cat",
+    "deer",
+    "dog",
+    "frog",
+    "horse",
+    "ship",
+    "truck"
+  ],
+  "runs": [
+    {
+      "id": "baseline",
+      "name": "Baseline CNN",
+      "arch": "BaselineCNN",
+      "params": 113738,
+      "test_accuracy": 80.44999837875366,
+      "test_loss": 0.5842995047569275,
+      "ece": 0.03571674764454365,
+      "epochs": 30,
+      "best_epoch": 22,
+      "has_landscape": true,
+      "has_embedding": true
+    },
+    {
+      "id": "resnet",
+      "name": "Residual CNN (ResNet-9, half width)",
+      "arch": "ResidualCNN",
+      "params": 1646122,
+      "test_accuracy": 92.5599992275238,
+      "test_loss": 0.30389291048049927,
+      "ece": 0.08767445177137852,
+      "epochs": 30,
+      "best_epoch": 30,
+      "has_landscape": true,
+      "has_embedding": true
+    }
+  ]
+}

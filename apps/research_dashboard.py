@@ -112,12 +112,6 @@ def show_artifact(path):
         st.code(path.read_text(encoding="utf-8"))
 
 
-    # Include held-out test evaluation artifacts.
-    final_test_dir = run_dir / "final_test"
-
-    paths += list(final_test_dir.glob("*.png"))
-    paths += list(final_test_dir.glob("*.json"))
-
 def artifact_browser(paths, label="Visualization"):
     """Select and display available experiment artifacts."""
 
@@ -221,6 +215,12 @@ def training_evaluation(run_dir):
     paths += list(
         (run_dir / "evaluation").glob("*.png")
     )
+
+    # Include held-out test evaluation artifacts.
+    final_test_dir = run_dir / "final_test"
+
+    paths += list(final_test_dir.glob("*.png"))
+    paths += list(final_test_dir.glob("*.json"))
 
     paths += list(
         (OUTPUTS / "comparisons").glob("*.png")

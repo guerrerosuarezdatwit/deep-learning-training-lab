@@ -7,9 +7,17 @@ def train_one_epoch(
     loader,
     criterion,
     optimizer,
-    device
+    device,
+    scheduler=None,
+    scaler=None
 ):
-    """Train the model for one complete epoch."""
+    """Train the model for one complete epoch.
+
+    scheduler: optional per-step LR scheduler (e.g. OneCycleLR).
+    scaler:    optional torch.amp.GradScaler to enable mixed precision.
+    """
+
+    use_amp = scaler is not None
 
     model.train()
 
@@ -26,17 +34,26 @@ def train_one_epoch(
         # Clear previous gradients
         optimizer.zero_grad(set_to_none=True)
 
-        # Forward propagation
-        outputs = model(images)
+        # Forward propagation (optionally in FP16 autocast)
+        with torch.autocast(
+            device_type=device.type,
+            dtype=torch.float16,
+            enabled=use_amp
+        ):
+            outputs = model(images)
+            loss = criterion(outputs, labels)
 
-        # Calculate cross-entropy loss
-        loss = criterion(outputs, labels)
+        # Backpropagation and parameter update
+        if use_amp:
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            loss.backward()
+            optimizer.step()
 
-        # Backpropagation
-        loss.backward()
-
-        # Update model parameters
-        optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
 
         # Accumulate batch metrics
         batch_size = labels.size(0)
