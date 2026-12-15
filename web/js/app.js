@@ -92,6 +92,14 @@ neurons.tip = (hit, e) => {
   tip.style.left = Math.min(innerWidth - 250, e.clientX + 14) + 'px';
   tip.style.top = Math.min(innerHeight - 200, e.clientY + 14) + 'px';
 };
+// Curves or straight lines in the Neurons view, remembered per browser.
+function setEdgeMode(m) {
+  neurons.straight = m === 'straight';
+  document.querySelectorAll('#edgeMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
+  try { localStorage.setItem('edgeMode', m); } catch {}
+}
+$('#edgeMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setEdgeMode(b.dataset.m); });
+try { setEdgeMode(localStorage.getItem('edgeMode') || 'curves'); } catch { setEdgeMode('curves'); }
 function syncNeurons() { if (state.result) neurons.set(state.model, state.result, state.rgba, CLASSES, state.camClass); }
 
 let last = performance.now();
@@ -377,6 +385,7 @@ function setView(v) {
   document.querySelectorAll('#panel section').forEach(s => s.classList.toggle('on', s.dataset.panel === pv));
   for (const [k, view] of Object.entries(views)) view.activate(k === v);
   neurons.activate(v === 'neurons');
+  $('#edgeMode').style.display = v === 'neurons' ? 'flex' : 'none';
   renderer.domElement.style.visibility = v === 'neurons' ? 'hidden' : '';
   $('#results').classList.toggle('on', v === 'results');
   stage.style.visibility = v === 'results' ? 'hidden' : '';
@@ -393,7 +402,7 @@ addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h i
 // Results page model switch also comes through here.
 document.addEventListener('pick-run', e => switchRun(e.detail));
 
-window.__lab = { views, state, renderer, step(dt) { const v = views[state.view]; v.update(dt, stage.clientWidth, stage.clientHeight); renderer.render(v.scene, v.camera); } };
+window.__lab = { views, state, renderer, neurons, step(dt) { const v = views[state.view]; v.update(dt, stage.clientWidth, stage.clientHeight); renderer.render(v.scene, v.camera); } };
 size();
 await switchRun(runs[0].id);
 const h = location.hash.slice(1);

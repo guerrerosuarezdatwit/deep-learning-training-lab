@@ -60,6 +60,9 @@ button{cursor:pointer}
 #hint b{color:var(--ink)}
 #legend{position:absolute;pointer-events:none;left:18px;bottom:64px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}
 #legend i{display:block;width:160px;height:8px;border-radius:4px;background:linear-gradient(90deg,#0b1433,#3b4fd8,#4fc1c6,#f7e463,#e8452c)}
+#edgeMode{position:absolute;right:18px;bottom:18px;z-index:2;display:none;gap:2px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px}
+#edgeMode button{border:0;background:none;padding:7px 12px;border-radius:7px;color:var(--mut);font-weight:600;min-height:36px}
+#edgeMode button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:20;transition:opacity .5s}
 #loading div{width:min(320px,80vw);text-align:center;color:var(--mut)}
 #loading progress{width:100%;height:6px;accent-color:var(--yel)}
@@ -71,6 +74,7 @@ button{cursor:pointer}
   <div id="labels"></div>
   <div id="legend"><span>quiet</span><i></i><span>strong activation</span></div>
   <p id="hint"></p>
+  <div id="edgeMode" role="group" aria-label="Line style"><button data-m="curves" aria-pressed="true">Curves</button><button data-m="straight" aria-pressed="false">Straight</button></div>
 </main>
 <div id="tip"></div>
 <div id="loading"><div><h2>Inside a CNN</h2><progress id="prog" max="1" value="0"></progress><p id="progtxt">Loading model…</p></div></div>

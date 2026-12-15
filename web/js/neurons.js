@@ -143,7 +143,8 @@ export class NeuronView {
       g.strokeStyle = `rgba(${col},${(on ? 0.12 + 0.75 * w : 0.035)})`;
       g.lineWidth = 0.6 + 3 * w * (on ? 1 : 0.5);
       const ax = A.x + cols[e.a].r, bx = B.x - cols[e.b].r, mx = (ax + bx) / 2;
-      g.beginPath(); g.moveTo(ax, A.y); g.bezierCurveTo(mx, A.y, mx, B.y, bx, B.y);
+      g.beginPath(); g.moveTo(ax, A.y);
+      if (this.straight) g.lineTo(bx, B.y); else g.bezierCurveTo(mx, A.y, mx, B.y, bx, B.y);
       if (w > 0.6 && on) { g.setLineDash([3, 9]); g.lineDashOffset = -this.t * 28; } else g.setLineDash([]);
       g.stroke();
     }
