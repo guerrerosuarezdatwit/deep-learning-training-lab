@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dataset
+/data/
+
+# Generated experiments
+experiments/
+outputs/
+checkpoints/
+*.pt
+*.pth
+*.npz
+
+# Local configuration
+.env
+.streamlit/secrets.toml
+.vscode/
+
+# Operating system
+.DS_Store
+Thumbs.db

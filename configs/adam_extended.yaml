@@ -1,0 +1,15 @@
+run_name: adam_extended
+
+model: BaselineCNN
+dataset: CIFAR-10
+
+epochs: 30
+batch_size: 64
+learning_rate: 0.001
+
+optimizer: Adam
+loss_function: CrossEntropyLoss
+
+augmentation: true
+seed: 42
+num_workers: 0
